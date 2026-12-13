@@ -59,7 +59,9 @@ DEFAULT_CONFIG = {
         "warmup_time_limit_s": 10.0,    # generous limit for that warm-up run (its result is ignored)
     },
     "submission": {
-        "id_pattern": r"^[A-Za-z0-9_\-]+$",
+        "id_pattern": r"^[A-Za-z0-9_\-]+$",   # matched against the jar's file name without .jar; a capture group = the student id
+        "jar_glob": "*.jar",            # which jars in the submissions folder belong to this assignment (e.g. "activity_*.jar")
+        "jar_name_hint": "<student_id>.jar",   # shown to students when the name is wrong
         "require_sources": False,       # true = the jar must contain the student's source files
         "source_extensions": [".java"],
         "min_source_files": 1,
@@ -194,6 +196,12 @@ def check_sources(jar: Path, cfg: dict) -> tuple[bool, str, list[str]]:
         if not any(Path(i.filename).stem == simple for i in nonempty):
             warns.append(f"no source file named {simple}{exts[0]} (the Main-Class) was found")
     return True, f"{len(nonempty)} source file(s): " + ", ".join(sorted(i.filename for i in nonempty)[:6]), warns
+
+
+def student_id_of(jar: Path, cfg: dict) -> str:
+    """The student id: the first capture group of submission.id_pattern, else the whole jar name without .jar."""
+    m = re.match(cfg["submission"]["id_pattern"], jar.stem)
+    return m.group(1) if m and m.groups() and m.group(1) else jar.stem
 
 
 def warm_up(jar: Path, cfg: dict, tests, hook, smoke=None) -> None:
@@ -353,12 +361,15 @@ class Ctx:
         self.params = cfg.get("params", {})
         self.override = cfg.get("test_overrides", {}).get(name, {})
         self.metrics: dict = {}                         # shown in reports, e.g. ctx.metrics["ratio"] = 0.61
-        self.elapsed, self.peak = 0.0, 0.0
+        self.elapsed, self.peak = 0.0, 0.0              # total time of all runs / peak memory
+        self.max_run = 0.0                              # slowest single run
+        self.student_id = student_id_of(Path(jar), cfg)
 
     def run(self, *args, stdin=None, time_limit=None, memory_mb=None, cwd=None) -> RunResult:
         r = run_jar_ex(self.jar, args, self.cfg, time_limit or self.time_limit, memory_mb or self.mem_mb,
                        stdin_path=stdin, workdir=cwd or self.workdir)
         self.elapsed += r.elapsed
+        self.max_run = max(self.max_run, r.elapsed)
         self.peak = max(self.peak, r.peak_rss_mb)
         return r
 
@@ -410,8 +421,12 @@ class Outcome:
     message: str = ""
     elapsed: float = 0.0
     peak: float = 0.0
-    fraction: float = 1.0       # share of the test's points awarded when status == AC
+    fraction: float = 1.0       # share of the test's points awarded when status == AC (or WARN)
     metrics: dict = field(default_factory=dict)
+    max_run: float = 0.0        # slowest single run of the test (== elapsed for stdin/stdout tests)
+
+
+PASSING = ("AC", "WARN")    # a checker may return "WARN": correct, but with a remark the student should see
 
 
 def evaluate_test(jar: Path, name: str, inp: Path, expected: Path | None, cfg: dict,
@@ -428,7 +443,7 @@ def evaluate_test(jar: Path, name: str, inp: Path, expected: Path | None, cfg: d
             status, msg, frac = "IE", f"internal checker error: {type(e).__name__}: {e}", 0.0
         finally:
             shutil.rmtree(wd, ignore_errors=True)
-        return Outcome(status, msg, ctx.elapsed, ctx.peak, frac if status == "AC" else 0.0, ctx.metrics)
+        return Outcome(status, msg, ctx.elapsed, ctx.peak, frac if status in PASSING else 0.0, ctx.metrics, ctx.max_run)
 
     r = run_jar_ex(jar, [], cfg, tl, ml, stdin_path=inp)
     if r.status is not None:
@@ -449,7 +464,7 @@ def evaluate_test(jar: Path, name: str, inp: Path, expected: Path | None, cfg: d
             bad = next((t for t in toks if not fmt.match(t)), None)
             if bad:
                 status, msg = "PE", f"'{bad}' does not match the required format"
-    return Outcome(status, msg, r.elapsed, r.peak_rss_mb)
+    return Outcome(status, msg, r.elapsed, r.peak_rss_mb, max_run=r.elapsed)
 
 
 # ----------------------------------------------------------------------------
@@ -469,11 +484,11 @@ def discover_tests(tests_dir: Path, cfg: dict) -> list[tuple[str, Path, Path | N
 
 
 def grade_submission(jar: Path, cfg: dict, tests, hook, limits_override: dict) -> SubmissionResult:
-    sid = jar.stem
+    sid = student_id_of(jar, cfg)
     res = SubmissionResult(student_id=sid, jar=jar.name)
 
-    if not re.match(cfg["submission"]["id_pattern"], sid):
-        res.status, res.message = "BAD_NAME", f"file name '{jar.name}' is not <student_id>.jar"
+    if not re.match(cfg["submission"]["id_pattern"], jar.stem):
+        res.status, res.message = "BAD_NAME", f"file name '{jar.name}' is not {cfg['submission']['jar_name_hint']}"
         return res
     ok, msg = validate_jar(jar, cfg)
     if not ok:
@@ -498,7 +513,7 @@ def grade_submission(jar: Path, cfg: dict, tests, hook, limits_override: dict) -
         ml = int(limits_override.get("memory_limit_mb") or ov.get("memory_limit_mb") or cfg["limits"]["memory_limit_mb"])
         max_pts = total_pts * weights[name] / total_w
         o = evaluate_test(jar, name, inp, exp, cfg, hook, None, tl, ml)
-        pts = max_pts * o.fraction if o.status == "AC" else 0.0
+        pts = max_pts * o.fraction if o.status in PASSING else 0.0
         res.tests.append(TestResult(name, o.status, round(o.elapsed, 3), round(o.peak, 1),
                                     round(pts, 2), round(max_pts, 2), o.message, o.metrics))
 
@@ -570,7 +585,7 @@ def main() -> int:
         print(f"no tests found in {tests_dir}", file=sys.stderr)
         return 2
 
-    jars = [args.jar] if args.jar else sorted(args.submissions.glob("*.jar"))
+    jars = [args.jar] if args.jar else sorted(args.submissions.glob(cfg["submission"]["jar_glob"]))
     if args.submissions:
         for p in args.submissions.iterdir():
             if p.is_file() and p.suffix.lower() != ".jar":
