@@ -9,25 +9,18 @@
 Every test file is compressed and decompressed for every n in [params] n_values (or the test's own n_values).
 Decompression runs after the original has been deleted, so it must work from the .hc file alone.
 """
+import hashlib
 import random
 import re
 import shutil
 
 
-def first_diff(a, b):
-    """Index of the first differing byte (or the shorter length); None when the files are identical."""
-    with open(a, "rb") as fa, open(b, "rb") as fb:
-        pos = 0
-        while True:
-            ca, cb = fa.read(65536), fb.read(65536)
-            if ca != cb:
-                for i, (x, y) in enumerate(zip(ca, cb)):
-                    if x != y:
-                        return pos + i
-                return pos + min(len(ca), len(cb))
-            if not ca:
-                return None
-            pos += len(ca)
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def gen_dna(spec, dest):
@@ -105,10 +98,8 @@ def check(ctx):
         out = r.stdout.decode("utf-8", "replace").lower()
         if not (re.search(r"time", out) and re.search(r"\d", out)):
             warns.append("decompress should print the decompression time")
-        pos = first_diff(original, restored)
-        if pos is not None:
-            return ("WA", f"n={n}: the extracted file differs from the original (first difference at byte {pos}; "
-                          f"sizes {size_in} vs {restored.stat().st_size})")
+        if sha256_of(restored) != sha256_of(original):
+            return ("WA", f"n={n}: the extracted file differs from the original (sizes {size_in} vs {restored.stat().st_size} bytes)")
 
         if n == 1 and max_ratio and ratio is not None and ratio > float(max_ratio):
             warns.append(f"n=1: compression ratio {ratio:.3f} is above {float(max_ratio):g}, which a Huffman code should beat on "
