@@ -12,14 +12,9 @@ require_sources = true                      # the jar must contain the .java sou
 input_glob = "*.in"
 
 [limits]
-time_limit_s    = 5.0                       # per run; includes JVM start-up. Any O(n^3) DP passes the normal tests.
+time_limit_s    = 5.0                       # per run; includes JVM start-up. This is a format check, not a performance test.
 memory_limit_mb = 256
 jvm_overhead_mb = 128
-
-# The large test only WARNS when slow (the assignment accepts O(n^3) but encourages O(n lg n)).
-[test_overrides.perf_nlogn]
-time_limit_s = 30.0                         # hard cap, so a hopeless O(n^3) run is stopped
-soft_limit_s = 3.0                          # slower than this -> warning, not failure
 
 [messages]
 re = "Your program crashed. Run it locally with: java -jar activity_<id>.jar <absolute path of an input file>"

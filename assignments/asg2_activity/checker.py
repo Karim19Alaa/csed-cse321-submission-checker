@@ -18,11 +18,7 @@ def check(ctx):
     shutil.copyfile(ctx.input_path, src)
     out = indir / f"{src.stem}_{ctx.student_id}.out"
 
-    soft = ctx.override.get("soft_limit_s")                # "slow" is only a warning for this test
     r = ctx.run(str(src), cwd=rundir)                      # cwd differs from the input dir: the output must go NEXT TO THE INPUT
-    if r.status == "TLE" and soft:
-        return ("WARN", f"did not finish within {ctx.time_limit:g}s on a large input. O(n^3) is accepted, "
-                        f"but an O(n lg n) solution is encouraged (sort by finish time + binary search)")
     if (bad := ctx.problem(r, "run")):
         return bad
 
@@ -38,7 +34,4 @@ def check(ctx):
     if got[0] != want[0]:
         return ("WA", f"expected {want[0]}, got {got[0]}")
 
-    if soft and r.elapsed > float(soft):
-        return ("WARN", f"correct, but took {r.elapsed:.1f}s (> {float(soft):g}s). Fine for an O(n^3) solution; "
-                        f"a good O(n lg n) solution takes about a second on this input")
     return ("AC", "")

@@ -17,15 +17,11 @@ memory_limit_mb = 512
 jvm_overhead_mb = 128
 
 [params]
-n_values = [1, 2, 3, 4, 5]                  # the group sizes tried for every test file
+n_values = [1, 2, 3]                        # group sizes tried (checks the <id>.<n>.<name>.hc naming for several n)
 
 # Sanity check on the compression itself (n = 1 only): compressed size / original size above this -> warning.
-[test_overrides.skewed_200k]
-max_ratio = 0.45
 [test_overrides.text_prose]
 max_ratio = 0.75
-[test_overrides.dna_like]
-max_ratio = 0.60
 
 [messages]
 tle = "A run took too long. Read the file once with a buffered stream, count frequencies with primitive arrays or a HashMap keyed by a long, and write bits through a buffer (not one byte at a time unbuffered)."

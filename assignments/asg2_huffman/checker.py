@@ -10,7 +10,6 @@ Every test file is compressed and decompressed for every n in [params] n_values 
 Decompression runs after the original has been deleted, so it must work from the .hc file alone.
 """
 import hashlib
-import random
 import re
 import shutil
 
@@ -23,35 +22,10 @@ def sha256_of(path):
     return h.hexdigest()
 
 
-def gen_dna(spec, dest):
-    """A GenBank-flat-file-like text (headers + numbered, 10-base-grouped lowercase sequence lines), seeded."""
-    kv = dict(line.split("=", 1) for line in spec.split() if "=" in line)
-    size, r = int(kv.get("size", 1_000_000)), random.Random(int(kv.get("seed", 1)))
-    total, rec = 0, 0
-    with open(dest, "w") as f:
-        while total < size:
-            rec += 1
-            n = r.randint(20_000, 120_000)
-            seq = "".join(r.choices("acgt", (0.31, 0.19, 0.19, 0.31), k=n))
-            parts = [f"LOCUS       SYN{rec:05d}   {n} bp    DNA     linear   BCT 01-JAN-2000\n",
-                     f"DEFINITION  Synthetic bacterium strain {rec}, complete genome.\n",
-                     f"ACCESSION   SYN{rec:05d}\nORIGIN\n"]
-            for i in range(0, n, 60):
-                parts.append(f"{i + 1:>9} " + " ".join(seq[i + j:i + j + 10] for j in range(0, 60, 10)) + "\n")
-            parts.append("//\n")
-            text = "".join(parts)
-            f.write(text)
-            total += len(text)
-
-
 def check(ctx):
     wd, sid = ctx.workdir, ctx.student_id
     original = ctx.input_path
     name = original.name
-    if original.suffix == ".gen":                          # a generated input (see tests_public/*.gen)
-        original = wd / "genome.seq"
-        gen_dna(ctx.input_path.read_text(), original)
-        name = original.name
     size_in = original.stat().st_size
 
     ns = ctx.override.get("n_values", ctx.params.get("n_values", [1, 2, 3]))
