@@ -98,18 +98,20 @@ def main() -> int:
             return finish(title, rows, failed)
         jar = resolved
     if jar is None:
-        jars = sorted(args.submissions.glob("*.jar"))
+        jars = sorted(args.submissions.glob(cfg["submission"]["jar_glob"]))
+        hint = cfg["submission"]["jar_name_hint"]
         if len(jars) != 1:
-            fail("Jar file", "FAIL", f"put exactly one <student_id>.jar in '{args.submissions}/' "
+            fail("Jar file", "FAIL", f"put exactly one {hint} in '{args.submissions}/' "
                  f"(found {len(jars)}: {', '.join(j.name for j in jars) or 'none'})")
             return finish(title, rows, failed)
         jar = jars[0]
     rows.append(("Jar file", "OK", jar.name))
 
     if not re.match(cfg["submission"]["id_pattern"], jar.stem):
-        fail("File name", "FAIL", f"'{jar.name}' must be named <student_id>.jar (letters, digits, - and _ only)", str(jar))
+        fail("File name", "FAIL", f"'{jar.name}' must be named {cfg['submission']['jar_name_hint']}", str(jar))
+        return finish(title, rows, failed)                # the grader rejects such a jar too; later checks would only confuse
     else:
-        rows.append(("File name", "OK", f"student id = {jar.stem}"))
+        rows.append(("File name", "OK", f"student id = {grader.student_id_of(jar, cfg)}"))
     ok, msg = grader.validate_jar(jar, cfg)
     if not ok:
         fail("Runnable jar", "FAIL", msg, str(jar))
@@ -130,17 +132,19 @@ def main() -> int:
     for name, inp, exp in tests:
         tl, ml = limits_for(cfg, name)
         o = grader.evaluate_test(jar, name, inp, exp, cfg, hook, smoke, tl, ml)
-        detail = f"{o.elapsed:.2f}s (limit {tl:g}s per run), peak {o.peak:.0f} MB"
+        detail = (f"{o.elapsed:.2f}s total" if hook is not None and o.elapsed > o.max_run + 1e-9 else f"{o.elapsed:.2f}s") \
+            + f" (limit {tl:g}s per run), peak {o.peak:.0f} MB"
         if o.metrics:
             detail += ", " + ", ".join(f"{k}={v}" for k, v in o.metrics.items())
         if o.message:
             detail += f" - {o.message}"
         label = f"Test '{name}'" + (" (performance)" if hook is None and exp is None else "")
-        if o.status == "AC":
-            slow = o.elapsed > 0.7 * tl * (2 if hook else 1)
-            rows.append((label, "WARN" if slow else "OK",
+        if o.status in grader.PASSING:
+            slow = o.max_run > 0.7 * tl                     # slowest single run vs the per-run limit
+            warn = slow or o.status == "WARN"
+            rows.append((label, "WARN" if warn else "OK",
                          detail + (" - close to the limit; the grading machine may be slower" if slow else "")))
-            if slow and gh:
+            if warn and gh:
                 print(f"::warning title={label}::{detail}")
         else:
             advice = cfg["messages"].get(o.status.lower()) or ADVICE.get(o.status, "")

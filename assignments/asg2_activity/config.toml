@@ -1,0 +1,21 @@
+[assignment]
+title        = "Assignment 2, Q1: Weighted Activity Selection"
+java_version = "21"
+
+[submission]
+id_pattern     = '^activity_([0-9]+)$'      # activity_<id>.jar ; group 1 = the academic id
+jar_glob       = "activity_*.jar"
+jar_name_hint  = "activity_<id>.jar (<id> = your academic id, digits only)"
+require_sources = true                      # the jar must contain the .java source files
+
+[tests]
+input_glob = "*.in"
+
+[limits]
+time_limit_s    = 5.0                       # per run; includes JVM start-up. This is a format check, not a performance test.
+memory_limit_mb = 256
+jvm_overhead_mb = 128
+
+[messages]
+re = "Your program crashed. Run it locally with: java -jar activity_<id>.jar <absolute path of an input file>"
+mle = "Your program used too much memory for the input size."

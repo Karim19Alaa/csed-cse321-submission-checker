@@ -1,0 +1,28 @@
+[assignment]
+title        = "Assignment 2, Q2: Huffman compression"
+java_version = "21"
+
+[submission]
+id_pattern      = '^huffman_([0-9]+)$'      # huffman_<id>.jar ; group 1 = the academic id
+jar_glob        = "huffman_*.jar"
+jar_name_hint   = "huffman_<id>.jar (<id> = your academic id, digits only)"
+require_sources = true                      # the jar must contain the .java source files
+
+[tests]
+input_glob = "*"                            # every file in tests_public/ is a test input (binary files are fine)
+
+[limits]
+time_limit_s    = 20.0                      # per run (each compress and each decompress), includes JVM start-up
+memory_limit_mb = 512
+jvm_overhead_mb = 128
+
+[params]
+n_values = [1, 2, 3]                        # group sizes tried (checks the <id>.<n>.<name>.hc naming for several n)
+
+# Sanity check on the compression itself (n = 1 only): compressed size / original size above this -> warning.
+[test_overrides.text_prose]
+max_ratio = 0.75
+
+[messages]
+tle = "A run took too long. Read the file once with a buffered stream, count frequencies with primitive arrays or a HashMap keyed by a long, and write bits through a buffer (not one byte at a time unbuffered)."
+mle = "Your program used too much memory. For n > 1 the number of distinct n-byte units can be large: avoid one object per input unit and avoid String keys."
